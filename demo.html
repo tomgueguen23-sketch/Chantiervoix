@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Démo Interactive — ChantierVoix</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @media print {
+      .no-print { display: none !important; }
+      body { background: white !important; }
+      #pdf-sheet { box-shadow: none !important; border: none !important; margin: 0 !important; width: 100% !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen font-sans">
+
+  <header class="no-print bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+    <a href="index.html" class="font-extrabold text-lg text-slate-900">
+      🎙️ Chantier<span class="text-amber-600">Voix</span>
+    </a>
+    <a href="index.html" class="text-sm font-semibold text-slate-600 hover:text-slate-900">
+      ← Retour à l'accueil
+    </a>
+  </header>
+
+  <main class="max-w-6xl mx-auto p-4 md:p-6 grid lg:grid-cols-2 gap-6 items-start">
+
+    <!-- Panneau gauche : dictée & contrôles -->
+    <section class="no-print bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-5">
+      <div>
+        <h1 class="text-xl font-extrabold">Tester ChantierVoix en direct</h1>
+        <p class="text-sm text-slate-600 mt-1">Dictez une note ou cliquez sur un exemple. Le devis PDF se met à jour à droite.</p>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        <button onclick="loadExample('plombier')" class="px-3 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold hover:bg-amber-200">Exemple Plomberie</button>
+        <button onclick="loadExample('elec')" class="px-3 py-1.5 rounded-lg bg-blue-100 text-blue-800 text-xs font-bold hover:bg-blue-200">Exemple Électricité</button>
+        <button onclick="loadExample('paysage')" class="px-3 py-1.5 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold hover:bg-emerald-200">Exemple Paysagiste</button>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1.5">Votre dictée vocale (ou texte libre)</label>
+        <textarea id="vocal-input" rows="4" placeholder="Appuyez sur le micro et décrivez votre chantier..." class="w-full border border-slate-300 rounded-xl p-3 text-sm focus:outline-none focus:border-amber-500"></textarea>
+        <div class="flex items-center gap-2 mt-2">
+          <button id="mic-btn" onclick="toggleMic()" class="flex-1 bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold py-2.5 rounded-xl transition">
+            🎙️ Dicter au micro
+          </button>
+          <button onclick="addLine()" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold px-4 py-2.5 rounded-xl">
+            + Ligne
+          </button>
+        </div>
+        <p id="mic-status" class="text-xs text-slate-500 mt-1.5"></p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Nom de votre entreprise</label>
+          <input id="company-input" oninput="syncHeader()" value="Entreprise Martin" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Nom du client</label>
+          <input id="client-input" oninput="syncHeader()" value="Mme Bernard" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1">Taux de TVA</label>
+        <select id="tva-select" onchange="renderLines()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+          <option value="10" selected>TVA 10 % (rénovation logement)</option>
+          <option value="20">TVA 20 % (taux normal)</option>
+          <option value="0">TVA 0 % (auto-entrepreneur)</option>
+        </select>
+      </div>
+
+      <button onclick="window.print()" class="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 rounded-xl shadow-sm transition">
+        📄 Télécharger / Imprimer en PDF
+      </button>
+    </section>
+
+    <!-- Panneau droit : aperçu A4 éditable -->
+    <section id="pdf-sheet" class="bg-white rounded-2xl border border-slate-200 shadow-lg p-6 md:p-8 space-y-6">
+      <div class="flex justify-between items-start border-b border-slate-200 pb-4">
+        <div>
+          <p id="pdf-company" class="font-extrabold text-xl text-slate-900">Entreprise Martin</p>
+          <p class="text-xs text-slate-500">Artisan qualifié • Devis estimatif</p>
+        </div>
+        <div class="text-right">
+          <p class="font-bold text-sm text-amber-600">DEVIS #2026-042</p>
+          <p class="text-xs text-slate-500">Client : <span id="pdf-client" class="font-semibold text-slate-800">Mme Bernard</span></p>
+        </div>
+      </div>
+
+      <div>
+        <p class="text-xs font-bold uppercase text-slate-400 mb-2">Prestations (cliquez pour modifier)</p>
+        <div id="lines-container" class="space-y-2"></div>
+      </div>
+
+      <div class="border-t border-slate-200 pt-4 flex justify-end">
+        <div class="w-60 space-y-1.5 text-sm">
+          <div class="flex justify-between text-slate-600"><span>Total HT</span><span id="total-ht">0,00 €</span></div>
+          <div class="flex justify-between text-slate-600"><span id="tva-label">TVA (10 %)</span><span id="total-tva">0,00 €</span></div>
+          <div class="flex justify-between font-extrabold text-base border-t border-slate-200 pt-2">
+            <span>Total TTC</span>
+            <span id="total-ttc" class="text-amber-600">0,00 €</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-slate-50 rounded-xl p-3 border border-slate-200 text-xs text-slate-600">
+        <p class="font-bold text-slate-800 mb-1">Notes de chantier :</p>
+        <p id="pdf-notes" class="italic">Aucune note ajoutée.</p>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    const examples = {
+      plombier: {
+        client: "Mme Bernard",
+        notes: "Remplacement chauffe-eau 200L Atlantic, groupe de sécurité neuf, évacuation de l'ancien ballon. Compter 2h30 de main d'œuvre.",
+        lines: [
+          { desc: "Chauffe-eau 200L Atlantic", qty: 1, price: 680 },
+          { desc: "Groupe de sécurité + siphon", qty: 1, price: 65 },
+          { desc: "Main d'œuvre & évacuation (h)", qty: 2.5, price: 70 }
+        ]
+      },
+      elec: {
+        client: "M. Durand",
+        notes: "Tableau électrique 2 rangées à remplacer, 2 interrupteurs différentiels 40A, 8 disjoncteurs et test de la prise de terre.",
+        lines: [
+          { desc: "Coffret 2 rangées + 2 inter. diff. 40A", qty: 1, price: 390 },
+          { desc: "Disjoncteurs divisionnaires", qty: 8, price: 17.5 },
+          { desc: "Pose, repérage & test terre (h)", qty: 4, price: 65 }
+        ]
+      },
+      paysage: {
+        client: "Villa Les Pins",
+        notes: "Taille de haie de laurier 25 mètres linéaires, évacuation des déchets verts et soufflage de l'allée.",
+        lines: [
+          { desc: "Taille haie de laurier (ml)", qty: 25, price: 8.4 },
+          { desc: "Évacuation déchets verts", qty: 1, price: 95 },
+          { desc: "Nettoyage & soufflage allée", qty: 1, price: 45 }
+        ]
+      }
+    };
+
+    let lines = [...examples.plombier.lines];
+    let recognition = null;
+    let listening = false;
+
+    function fmt(n) {
+      return n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+    }
+
+    function syncHeader() {
+      document.getElementById("pdf-company").textContent = document.getElementById("company-input").value || "Votre entreprise";
+      document.getElementById("pdf-client").textContent = document.getElementById("client-input").value || "Client";
+      document.getElementById("pdf-notes").textContent = document.getElementById("vocal-input").value || "Aucune note ajoutée.";
+    }
+
+    function renderLines() {
+      const container = document.getElementById("lines-container");
+      container.innerHTML = lines.map((l, i) => `
+        <div class="grid grid-cols-12 gap-2 items-center text-xs">
+          <input value="${l.desc}" oninput="lines[${i}].desc=this.value" class="col-span-6 border border-slate-200 rounded-lg px-2 py-1.5" />
+          <input type="number" step="0.5" value="${l.qty}" oninput="lines[${i}].qty=parseFloat(this.value)||0; calcTotals()" class="col-span-2 border border-slate-200 rounded-lg px-2 py-1.5 text-center" />
+          <input type="number" step="1" value="${l.price}" oninput="lines[${i}].price=parseFloat(this.value)||0; calcTotals()" class="col-span-3 border border-slate-200 rounded-lg px-2 py-1.5 text-right" />
+          <button onclick="removeLine(${i})" class="no-print col-span-1 text-red-500 font-bold hover:text-red-700">×</button>
+        </div>
+      `).join("");
+      calcTotals();
+    }
+
+    function calcTotals() {
+      const tvaRate = parseFloat(document.getElementById("tva-select").value) || 0;
+      const ht = lines.reduce((sum, l) => sum + (l.qty * l.price), 0);
+      const tva = ht * (tvaRate / 100);
+      document.getElementById("total-ht").textContent = fmt(ht);
+      document.getElementById("tva-label").textContent = `TVA (${tvaRate} %)`;
+      document.getElementById("total-tva").textContent = fmt(tva);
+      document.getElementById("total-ttc").textContent = fmt(ht + tva);
+    }
+
+    function addLine() {
+      lines.push({ desc: "Nouvelle prestation", qty: 1, price: 50 });
+      renderLines();
+    }
+    function removeLine(i) {
+      lines.splice(i, 1);
+      renderLines();
+    }
+    function loadExample(key) {
+      const ex = examples[key];
+      document.getElementById("client-input").value = ex.client;
+      document.getElementById("vocal-input").value = ex.notes;
+      lines = ex.lines.map(l => ({ ...l }));
+      syncHeader();
+      renderLines();
+    }
+
+    function toggleMic() {
+      const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const status = document.getElementById("mic-status");
+      if (!Speech) {
+        status.textContent = "Micro non supporté sur ce navigateur (essaie Chrome ou Safari).";
+        return;
+      }
+      if (!recognition) {
+        recognition = new Speech();
+        recognition.lang = "fr-FR";
+        recognition.continuous = true;
+        recognition.interimResults = false;
+        recognition.onresult = (e) => {
+          const text = Array.from(e.results).map(r => r[0].transcript).join(" ");
+          document.getElementById("vocal-input").value = text;
+          syncHeader();
+        };
+        recognition.onend = () => {
+          listening = false;
+          document.getElementById("mic-btn").textContent = "🎙️ Dicter au micro";
+        };
+      }
+      if (listening) {
+        recognition.stop();
+        status.textContent = "Dictée arrêtée.";
+      } else {
+        recognition.start();
+        listening = true;
+        document.getElementById("mic-btn").textContent = "⏹️ Arrêter la dictée";
+        status.textContent = "Écoute en cours… parlez naturellement.";
+      }
+    }
+
+    document.getElementById("vocal-input").addEventListener("input", syncHeader);
+    loadExample("plombier");
+  </script>
+</body>
+</html>
